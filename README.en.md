@@ -44,13 +44,13 @@ Requires Windows, **.NET 8 SDK**, and **Microsoft Edge WebView2 Runtime**:
 dotnet publish .\MosaicScreensaver\MosaicScreensaver.csproj -c Release -r win-x64 --self-contained true
 ```
 
-Rename `LeiMacAlbumScreensaver.exe` in the publish output directory to `LeiMacAlbumScreensaver.scr`, move it to a permanent folder, and install it via right-click → **Install**.
+Rename `AlbumWall.exe` in the publish output directory to `AlbumWall.scr`, move it to a permanent folder, and install it via right-click → **Install**.
 
 ## Data, Compatibility & Troubleshooting
 
 - The Apple Music source reads `%USERPROFILE%\Music\Apple Music\Apple Music Library.musiclibrary\artwork.sqlite` and its sibling `artwork` folder (read-only). Because this cache format is undocumented, future Apple Music updates may require adjustments.
 - Only artwork already cached locally is shown; uncached cloud artwork is not downloaded.
-- Runtime errors (if any) are appended to `%LOCALAPPDATA%\LeiMacAlbumScreensaver\logs\screensaver.log`.
+- Runtime errors (if any) are appended to `%LOCALAPPDATA%\AlbumWall\logs\screensaver.log`.
 - Prebuilt release binaries are unsigned.
 
 ## License

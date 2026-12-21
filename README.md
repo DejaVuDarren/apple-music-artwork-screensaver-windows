@@ -54,13 +54,13 @@
 dotnet publish .\MosaicScreensaver\MosaicScreensaver.csproj -c Release -r win-x64 --self-contained true
 ```
 
-将发布目录中的 `LeiMacAlbumScreensaver.exe` 重命名为 `LeiMacAlbumScreensaver.scr`，放在固定位置后右键选择“安装”。右键 `.scr` 选择“配置”，即可选择封面来源、图片文件夹、行数、动画和登录验证。
+将发布目录中的 `AlbumWall.exe` 重命名为 `AlbumWall.scr`，放在固定位置后右键选择“安装”。右键 `.scr` 选择“配置”，即可选择封面来源、图片文件夹、行数、动画和登录验证。
 
 ## 数据与兼容性
 
 Apple Music 来源查找当前用户的 `Music\Apple Music\Apple Music Library.musiclibrary\artwork.sqlite` 及相邻的 `artwork` 文件夹。缓存格式不是公开接口，Apple Music 更新后若目录或索引字段改变，可能需要调整读取代码。选择图片文件夹时，程序只读取图片，不扫描其他格式的音乐文件或尝试提取其中的内嵌封面。
 
-仓库只包含源码，不包含个人封面、资料库或缓存文件。发行程序未经代码签名。若启动或读取封面时出现异常，可在 `%LOCALAPPDATA%\LeiMacAlbumScreensaver\logs\screensaver.log` 查看诊断日志。
+仓库只包含源码，不包含个人封面、资料库或缓存文件。发行程序未经代码签名。若启动或读取封面时出现异常，可在 `%LOCALAPPDATA%\AlbumWall\logs\screensaver.log` 查看诊断日志。
 
 ## 作者、来源与许可
 

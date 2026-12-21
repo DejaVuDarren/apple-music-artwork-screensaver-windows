@@ -41,25 +41,30 @@ jobs:
         run: |
           $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "dev-${{ github.sha }}".Substring(0, 11) }
           $outDir = ".\artifacts\release"
-          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $stageDir = ".\artifacts\stage"
+          New-Item -ItemType Directory -Force -Path $outDir, $stageDir | Out-Null
 
-          $scrName = "LeiMacAlbumScreensaver-$tag-win-x64.scr"
-          $zipName = "LeiMacAlbumScreensaver-$tag-win-x64.zip"
-          $scrPath = Join-Path $outDir $scrName
-          $zipPath = Join-Path $outDir $zipName
+          $scrCleanPath = Join-Path $stageDir "AlbumWall.scr"
+          $scrReleasePath = Join-Path $outDir "AlbumWall-$tag-win-x64.scr"
+          $zipPath = Join-Path $outDir "AlbumWall-$tag-win-x64.zip"
 
-          Copy-Item ".\artifacts\publish\LeiMacAlbumScreensaver.exe" $scrPath
-          Compress-Archive -Path $scrPath, ".\README.md", ".\README.en.md", ".\LICENSE" -DestinationPath $zipPath -Force
+          Copy-Item ".\artifacts\publish\AlbumWall.exe" $scrCleanPath
+          Copy-Item $scrCleanPath $scrReleasePath
+          Compress-Archive -Path $scrCleanPath, ".\README.md", ".\README.en.md", ".\LICENSE" -DestinationPath $zipPath -Force
 
-          $hashes = Get-FileHash -Path $scrPath, $zipPath -Algorithm SHA256 | ForEach-Object {
+          $hashes = Get-FileHash -Path $scrReleasePath, $zipPath -Algorithm SHA256 | ForEach-Object {
             "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
           }
           $hashes | Out-File -FilePath (Join-Path $outDir "SHA256SUMS.txt") -Encoding ascii
 
+          Get-ChildItem $outDir | ForEach-Object {
+            "{0}: {1:N2} MB ({2} bytes)" -f $_.Name, ($_.Length / 1MB), $_.Length
+          }
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LeiMacAlbumScreensaver-win-x64
+          name: AlbumWall-win-x64
           path: .\artifacts\release\*
 
       - name: Create GitHub Release

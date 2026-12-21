@@ -229,7 +229,7 @@ public partial class ScreensaverForm : Form
         }
 
         // Fallback for single-file .NET publish extraction folder.
-        var extractedRoot = Path.Combine(Path.GetTempPath(), ".net", "LeiMacAlbumScreensaver");
+        var extractedRoot = Path.Combine(Path.GetTempPath(), ".net", "AlbumWall");
         if (Directory.Exists(extractedRoot))
         {
             var extractedWeb = Directory.GetDirectories(extractedRoot)

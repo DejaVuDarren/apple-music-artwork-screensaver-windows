@@ -8,7 +8,7 @@ internal static class DiagnosticLog
 
     private static string LogFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "LeiMacAlbumScreensaver", "logs", "screensaver.log");
+        "AlbumWall", "logs", "screensaver.log");
 
     internal static void Error(string context, Exception ex)
     {
