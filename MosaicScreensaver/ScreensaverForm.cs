@@ -1,295 +1,330 @@
-using System;
-using System.Drawing;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Threading;
-using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace MosaicScreensaver
+namespace MosaicScreensaver;
+
+public partial class ScreensaverForm : Form
 {
-    public partial class ScreensaverForm : Form
+    private const int MouseExitThresholdPx = 5;
+
+    private static int exitRequested;
+    private static readonly string SharedUserDataFolder = Path.Combine(
+        Path.GetTempPath(),
+        "MosaicScreensaver_WebView2_" + Environment.ProcessId);
+    private static readonly object EnvLock = new();
+    private static Task<CoreWebView2Environment>? sharedEnvironmentTask;
+    private static bool cleanupRegistered;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(IntPtr hWnd, out Rectangle lpRect);
+
+    private Point mouseLocation;
+    private readonly bool previewMode;
+    private readonly bool diagnosticHold = Environment.GetEnvironmentVariable("MOSAIC_DIAGNOSTIC_HOLD") == "1";
+    private WebView2? webView;
+    private System.Windows.Forms.Timer? exitTimer;
+
+    public ScreensaverForm(Rectangle bounds)
     {
-        private static int exitRequested;
+        InitializeComponent();
+        InitScreensaver();
+        this.Bounds = bounds;
+    }
 
-        [DllImport("user32.dll")]
-        static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
+    public ScreensaverForm(IntPtr previewWndHandle)
+    {
+        InitializeComponent();
+        previewMode = true;
 
-        [DllImport("user32.dll")]
-        static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+        // Set the preview window as the parent of this window.
+        SetParent(this.Handle, previewWndHandle);
 
-        [DllImport("user32.dll", SetLastError = true)]
-        static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+        // Make this a child window so it will close when the parent dialog closes.
+        SetWindowLong(this.Handle, -16, GetWindowLong(this.Handle, -16) | 0x40000000);
 
-        [DllImport("user32.dll")]
-        static extern bool GetClientRect(IntPtr hWnd, out Rectangle lpRect);
+        // Place our window inside the parent.
+        GetClientRect(previewWndHandle, out Rectangle parentRect);
+        Size = parentRect.Size;
+        Location = new Point(0, 0);
 
-        private Point mouseLocation;
-        private bool previewMode = false;
-        private readonly bool diagnosticHold = Environment.GetEnvironmentVariable("MOSAIC_DIAGNOSTIC_HOLD") == "1";
-        private WebView2 webView;
+        InitScreensaver();
+    }
 
-        public ScreensaverForm(Rectangle bounds)
+    private void InitScreensaver()
+    {
+        this.FormBorderStyle = FormBorderStyle.None;
+        this.StartPosition = FormStartPosition.Manual;
+        this.BackColor = Color.Black;
+
+        if (!previewMode)
         {
-            InitializeComponent();
-            InitScreensaver();
-            this.Bounds = bounds;
+            this.TopMost = true;
+            mouseLocation = Cursor.Position;
+            Cursor.Hide();
         }
 
-        public ScreensaverForm(IntPtr PreviewWndHandle)
+        RegisterTempCleanup();
+
+        webView = new WebView2 { Dock = DockStyle.Fill };
+        this.Controls.Add(webView);
+        InitializeAsync();
+    }
+
+    private static Task<CoreWebView2Environment> GetSharedEnvironmentAsync()
+    {
+        lock (EnvLock)
         {
-            InitializeComponent();
-            previewMode = true;
-
-            // Set the preview window as the parent of this window
-            SetParent(this.Handle, PreviewWndHandle);
-
-            // Make this a child window so it will close when the parent dialog closes
-            SetWindowLong(this.Handle, -16, new IntPtr(GetWindowLong(this.Handle, -16) | 0x40000000).ToInt32());
-
-            // Place our window inside the parent
-            Rectangle ParentRect;
-            GetClientRect(PreviewWndHandle, out ParentRect);
-            Size = ParentRect.Size;
-            Location = new Point(0, 0);
-
-            InitScreensaver();
+            sharedEnvironmentTask ??= CoreWebView2Environment.CreateAsync(
+                null,
+                SharedUserDataFolder,
+                new CoreWebView2EnvironmentOptions());
+            return sharedEnvironmentTask;
         }
+    }
 
-        private void InitScreensaver()
+    private static void RegisterTempCleanup()
+    {
+        lock (EnvLock)
         {
-            this.FormBorderStyle = FormBorderStyle.None;
-            this.StartPosition = FormStartPosition.Manual;
-            this.BackColor = Color.Black;
+            if (cleanupRegistered) return;
+            cleanupRegistered = true;
+            Application.ApplicationExit += (_, _) => CleanupUserDataFolder();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => CleanupUserDataFolder();
+        }
+    }
 
-            if (!previewMode)
+    private static void CleanupUserDataFolder()
+    {
+        try
+        {
+            if (Directory.Exists(SharedUserDataFolder))
             {
-                this.TopMost = true;
-                mouseLocation = Cursor.Position;
-                Cursor.Hide();
+                Directory.Delete(SharedUserDataFolder, recursive: true);
             }
-
-            // Initialize WebView2
-            webView = new WebView2();
-            webView.Dock = DockStyle.Fill;
-            this.Controls.Add(webView);
-            InitializeAsync();
         }
-
-        async void InitializeAsync()
+        catch
         {
-            try
+            // WebView2 child processes may briefly hold locks during shutdown.
+        }
+    }
+
+    private async void InitializeAsync()
+    {
+        try
+        {
+            if (webView is null) return;
+
+            var env = await GetSharedEnvironmentAsync();
+            await webView.EnsureCoreWebView2Async(env);
+
+            // Read only the selected source at each launch. Each local folder
+            // gets its own virtual host; no private file path is sent to the page.
+            int artworkSource = SettingsManager.LoadArtworkSource();
+            var localArtworks = new List<string>();
+            if (artworkSource is 0 or 2)
             {
-                string userDataFolder = Path.Combine(Path.GetTempPath(), "MosaicScreensaver_WebView2_" + System.Diagnostics.Process.GetCurrentProcess().Id);
-                var options = new CoreWebView2EnvironmentOptions();
-                var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
-                await webView.EnsureCoreWebView2Async(env);
-
-                // Read only the selected source at each launch. Each local folder
-                // gets its own virtual host; no private file path is sent to the page.
-                int artworkSource = SettingsManager.LoadArtworkSource();
-                var localArtworks = new List<string>();
-                if (artworkSource is 0 or 2)
-                {
-                    var (appleFolder, appleArtworks) = AppleMusicArtworkCatalog.Load();
-                    if (Directory.Exists(appleFolder))
-                    {
-                        webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                            "applemusic.local", appleFolder,
-                            CoreWebView2HostResourceAccessKind.Allow);
-                    }
-                    localArtworks.AddRange(appleArtworks);
-                }
-                if (artworkSource is 1 or 2)
-                {
-                    string folder = SettingsManager.LoadArtworkFolder();
-                    var folderArtworks = FolderArtworkCatalog.Load(folder);
-                    if (folderArtworks.Count > 0)
-                    {
-                        webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                            "userart.local", folder,
-                            CoreWebView2HostResourceAccessKind.Allow);
-                        localArtworks.AddRange(folderArtworks);
-                    }
-                }
-                await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-                    "window.localMusicArtworks = " + JsonSerializer.Serialize(localArtworks) + ";");
-                
-                // Inject display mode from Registry
-                int mode = 0; // This edition displays only the local Apple Music library.
-                await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($"window.displayMode = {mode};");
-
-                // Inject selected music genres from Registry
-                var genres = SettingsManager.LoadGenres();
-                string genresJson = "['" + string.Join("','", genres) + "']";
-                await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($"window.selectedMusicGenres = {genresJson};");
-
-                // Inject selected movie genres from Registry
-                var movieGenres = SettingsManager.LoadMovieGenres();
-                string movieGenresJson = "['" + string.Join("','", movieGenres) + "']";
-                await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($"window.selectedMovieGenres = {movieGenresJson};");
-
-                // Inject flip speed from Registry
-                int speed = SettingsManager.LoadFlipSpeed();
-                await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($"window.flipSpeed = {speed};");
-
-                int animType = SettingsManager.LoadAnimationType();
-                await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($"window.animationType = {animType};");
-
-                int bookLang = SettingsManager.LoadBookLanguage();
-                await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($"window.bookLanguage = {bookLang};");
-                int rowCount = SettingsManager.LoadRowCount();
-                await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($"window.rowCount = {rowCount};");
-                
-                string appDir = AppDomain.CurrentDomain.BaseDirectory;
-                string webDir = Path.Combine(appDir, "web");
-                if (!File.Exists(Path.Combine(webDir, "index.html")))
-                {
-                    // A single-file .NET publish extracts content under the user's temp folder.
-                    var extractedRoot = Path.Combine(Path.GetTempPath(), ".net", "LeiMacAlbumScreensaver");
-                    if (Directory.Exists(extractedRoot))
-                    {
-                        var extractedWeb = Directory.GetDirectories(extractedRoot)
-                            .OrderByDescending(Directory.GetLastWriteTimeUtc)
-                            .Select(dir => Path.Combine(dir, "web"))
-                            .FirstOrDefault(dir => File.Exists(Path.Combine(dir, "index.html")));
-                        if (extractedWeb is not null) webDir = extractedWeb;
-                    }
-                }
-                if (Directory.Exists(webDir))
+                var (appleFolder, appleArtworks) = AppleMusicArtworkCatalog.Load();
+                if (Directory.Exists(appleFolder))
                 {
                     webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                        "app.local",
-                        webDir,
-                        CoreWebView2HostResourceAccessKind.Allow
-                    );
-                    webView.Source = new Uri("https://app.local/index.html");
+                        "applemusic.local", appleFolder,
+                        CoreWebView2HostResourceAccessKind.Allow);
                 }
-                else
+                localArtworks.AddRange(appleArtworks);
+            }
+            if (artworkSource is 1 or 2)
+            {
+                string folder = SettingsManager.LoadArtworkFolder();
+                var folderArtworks = FolderArtworkCatalog.Load(folder);
+                if (folderArtworks.Count > 0)
                 {
-                    string htmlPath = Path.Combine(appDir, "web", "index.html");
-                    if (File.Exists(htmlPath))
-                    {
-                        webView.Source = new Uri(htmlPath);
-                    }
+                    webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                        "userart.local", folder,
+                        CoreWebView2HostResourceAccessKind.Allow);
+                    localArtworks.AddRange(folderArtworks);
                 }
-
-                // Listen for exit messages from WebView2 to fix the focus mode bug
-                webView.WebMessageReceived += (sender, args) =>
-                {
-                    if (previewMode || diagnosticHold) return;
-                    string msg = args.TryGetWebMessageAsString();
-                    if (msg == "exit")
-                    {
-                        ExitScreensaver();
-                    }
-                    else if (msg == "mousemove")
-                    {
-                        if (Math.Abs(mouseLocation.X - Cursor.Position.X) > 5 ||
-                            Math.Abs(mouseLocation.Y - Cursor.Position.Y) > 5)
-                        {
-                            ExitScreensaver();
-                        }
-                    }
-                };
             }
-            catch (Exception ex)
+
+            int speed = SettingsManager.LoadFlipSpeed();
+            int animType = SettingsManager.LoadAnimationType();
+            int rowCount = SettingsManager.LoadRowCount();
+
+            string initScript =
+                "window.localMusicArtworks = " + JsonSerializer.Serialize(localArtworks) + ";" +
+                $"window.flipSpeed = {speed};" +
+                $"window.animationType = {animType};" +
+                $"window.rowCount = {rowCount};";
+            await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(initScript);
+
+            string webDir = ResolveWebDirectory();
+            if (webDir.Length > 0)
             {
-                // Prevent unhandled exception dialog
-                Label errorLabel = new Label();
-                errorLabel.Text = "WebView2 Init Error";
-                errorLabel.ForeColor = Color.White;
-                errorLabel.AutoSize = true;
-                this.Controls.Add(errorLabel);
-                errorLabel.BringToFront();
+                webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                    "app.local",
+                    webDir,
+                    CoreWebView2HostResourceAccessKind.Allow);
+                webView.Source = new Uri("https://app.local/index.html");
             }
-        }
-
-        private void ScreensaverForm_Load(object sender, EventArgs e)
-        {
-            if (!previewMode && !diagnosticHold)
+            else
             {
-                mouseLocation = Cursor.Position;
-                
-                // Hook up events to exit
-                this.MouseMove += new MouseEventHandler(ScreensaverForm_MouseMove);
-                this.MouseClick += new MouseEventHandler(ScreensaverForm_MouseClick);
-                this.KeyDown += new KeyEventHandler(ScreensaverForm_KeyDown);
-
-                // Need to also capture events if WebView2 eats them. 
-                // A robust way in WinForms is a global hook or a timer checking mouse pos,
-                // but let's use a simple timer for cursor movement if WebView takes focus.
-                System.Windows.Forms.Timer exitTimer = new System.Windows.Forms.Timer();
-                exitTimer.Interval = 100;
-                exitTimer.Tick += (s, args) =>
-                {
-                    if (Cursor.Position != mouseLocation)
-                    {
-                        ExitScreensaver();
-                    }
-                };
-                exitTimer.Start();
+                throw new DirectoryNotFoundException("无法找到屏保页面资源目录 web。");
             }
-        }
 
-        private void ScreensaverForm_MouseMove(object sender, MouseEventArgs e)
-        {
-            if (!previewMode && !diagnosticHold)
+            // Allow exiting screensaver via key, click, or mouse move inside WebView2.
+            webView.WebMessageReceived += (_, args) =>
             {
-                if (Math.Abs(mouseLocation.X - Cursor.Position.X) > 5 ||
-                    Math.Abs(mouseLocation.Y - Cursor.Position.Y) > 5)
+                if (previewMode || diagnosticHold) return;
+                string msg = args.TryGetWebMessageAsString();
+                if (msg == "exit")
                 {
                     ExitScreensaver();
                 }
-            }
+                else if (msg == "mousemove" && HasMouseMovedBeyondThreshold())
+                {
+                    ExitScreensaver();
+                }
+            };
         }
-
-        private void ScreensaverForm_MouseClick(object sender, MouseEventArgs e)
+        catch (Exception ex)
         {
-            if (!previewMode && !diagnosticHold)
-                ExitScreensaver();
-        }
-
-        private void ScreensaverForm_KeyDown(object sender, KeyEventArgs e)
-        {
-            if (!previewMode && !diagnosticHold)
-                ExitScreensaver();
-        }
-
-        private void ExitScreensaver()
-        {
-            if (Interlocked.Exchange(ref exitRequested, 1) != 0) return;
-
-            // The parent Windows settings dialog can write its earlier checkbox
-            // state after our settings window closes. The app's saved choice also
-            // locks the workstation on normal full-screen exits.
-            if (SettingsManager.LoadRequireSignIn()
-                && !WindowsScreenSaverSecurity.LockWorkStationOnExit())
+            DiagnosticLog.Error("WebView2 initialization failed", ex);
+            var errorLabel = new Label
             {
-                MessageBox.Show("无法锁定 Windows。请使用 Win+L 手动锁定后再检查系统设置。",
-                    "屏保登录验证", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                Interlocked.Exchange(ref exitRequested, 0);
-                return;
-            }
-
-            Application.Exit();
+                Text = "WebView2 初始化失败：" + ex.Message + "\n请确认已安装 Microsoft Edge WebView2 Runtime。",
+                ForeColor = Color.White,
+                BackColor = Color.Black,
+                AutoSize = true,
+                Location = new Point(24, 24)
+            };
+            this.Controls.Add(errorLabel);
+            errorLabel.BringToFront();
         }
+    }
 
-        private void InitializeComponent()
+    private static string ResolveWebDirectory()
+    {
+        string appDir = AppDomain.CurrentDomain.BaseDirectory;
+        string webDir = Path.Combine(appDir, "web");
+        if (File.Exists(Path.Combine(webDir, "index.html")))
         {
-            this.SuspendLayout();
-            // 
-            // ScreensaverForm
-            // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(800, 450);
-            this.Name = "ScreensaverForm";
-            this.Text = "类MAC专辑封面屏保";
-            this.Load += new System.EventHandler(this.ScreensaverForm_Load);
-            this.ResumeLayout(false);
+            return webDir;
         }
+
+        // Fallback for single-file .NET publish extraction folder.
+        var extractedRoot = Path.Combine(Path.GetTempPath(), ".net", "LeiMacAlbumScreensaver");
+        if (Directory.Exists(extractedRoot))
+        {
+            var extractedWeb = Directory.GetDirectories(extractedRoot)
+                .OrderByDescending(Directory.GetLastWriteTimeUtc)
+                .Select(dir => Path.Combine(dir, "web"))
+                .FirstOrDefault(dir => File.Exists(Path.Combine(dir, "index.html")));
+            if (extractedWeb is not null) return extractedWeb;
+        }
+
+        return string.Empty;
+    }
+
+    private bool HasMouseMovedBeyondThreshold()
+    {
+        return Math.Abs(mouseLocation.X - Cursor.Position.X) > MouseExitThresholdPx
+            || Math.Abs(mouseLocation.Y - Cursor.Position.Y) > MouseExitThresholdPx;
+    }
+
+    private void ScreensaverForm_Load(object? sender, EventArgs e)
+    {
+        if (!previewMode && !diagnosticHold)
+        {
+            mouseLocation = Cursor.Position;
+
+            this.MouseMove += ScreensaverForm_MouseMove;
+            this.MouseClick += ScreensaverForm_MouseClick;
+            this.KeyDown += ScreensaverForm_KeyDown;
+
+            exitTimer = new System.Windows.Forms.Timer { Interval = 100 };
+            exitTimer.Tick += (_, _) =>
+            {
+                if (HasMouseMovedBeyondThreshold())
+                {
+                    ExitScreensaver();
+                }
+            };
+            exitTimer.Start();
+        }
+    }
+
+    private void ScreensaverForm_MouseMove(object? sender, MouseEventArgs e)
+    {
+        if (!previewMode && !diagnosticHold && HasMouseMovedBeyondThreshold())
+        {
+            ExitScreensaver();
+        }
+    }
+
+    private void ScreensaverForm_MouseClick(object? sender, MouseEventArgs e)
+    {
+        if (!previewMode && !diagnosticHold)
+            ExitScreensaver();
+    }
+
+    private void ScreensaverForm_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!previewMode && !diagnosticHold)
+            ExitScreensaver();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        exitTimer?.Stop();
+        exitTimer?.Dispose();
+        exitTimer = null;
+        webView?.Dispose();
+        webView = null;
+        if (!previewMode)
+        {
+            Cursor.Show();
+        }
+        base.OnFormClosed(e);
+    }
+
+    private void ExitScreensaver()
+    {
+        if (Interlocked.Exchange(ref exitRequested, 1) != 0) return;
+
+        // The parent Windows settings dialog can write its earlier checkbox
+        // state after our settings window closes. The app's saved choice also
+        // locks the workstation on normal full-screen exits.
+        if (SettingsManager.LoadRequireSignIn()
+            && !WindowsScreenSaverSecurity.LockWorkStationOnExit())
+        {
+            MessageBox.Show("无法锁定 Windows。请使用 Win+L 手动锁定后再检查系统设置。",
+                "屏保登录验证", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Interlocked.Exchange(ref exitRequested, 0);
+            return;
+        }
+
+        Application.Exit();
+    }
+
+    private void InitializeComponent()
+    {
+        this.SuspendLayout();
+        this.AutoScaleDimensions = new SizeF(7F, 15F);
+        this.AutoScaleMode = AutoScaleMode.Font;
+        this.ClientSize = new Size(800, 450);
+        this.Name = "ScreensaverForm";
+        this.Text = "类MAC专辑封面屏保";
+        this.Load += ScreensaverForm_Load;
+        this.ResumeLayout(false);
     }
 }

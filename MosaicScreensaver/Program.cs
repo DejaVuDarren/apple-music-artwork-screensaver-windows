@@ -7,61 +7,83 @@ static class Program
     {
         ApplicationConfiguration.Initialize();
 
-        if (args.Length > 0)
+        var (mode, secondArgument) = ParseArguments(args);
+
+        switch (mode)
         {
-            string firstArgument = args[0].ToLower().Trim();
-            string secondArgument = null;
-
-            // Handle cases where arguments are separated by colon.
-            // Examples: /c:1234567 or /P:1234567
-            if (firstArgument.Length > 2)
-            {
-                secondArgument = firstArgument.Substring(3).Trim();
-                firstArgument = firstArgument.Substring(0, 2);
-            }
-            else if (args.Length > 1)
-            {
-                secondArgument = args[1];
-            }
-
-            if (firstArgument == "/c")
-            {
-                // Configuration mode
+            case "/c":
+                // Configuration mode (also default when invoked with no arguments)
                 Application.Run(new SettingsForm());
-            }
-            else if (firstArgument == "/p")
-            {
+                break;
+
+            case "/p":
                 // Preview mode
-                if (secondArgument == null)
+                if (string.IsNullOrWhiteSpace(secondArgument))
                 {
                     MessageBox.Show("缺少预览窗口句柄。", "类MAC专辑封面屏保", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
                     return;
                 }
 
-                IntPtr previewWndHandle = new IntPtr(long.Parse(secondArgument));
-                Application.Run(new ScreensaverForm(previewWndHandle));
-            }
-            else if (firstArgument == "/s")
-            {
+                if (!long.TryParse(secondArgument, out long handleValue) || handleValue <= 0)
+                {
+                    MessageBox.Show("无效的预览窗口句柄：" + secondArgument, "类MAC专辑封面屏保", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                    return;
+                }
+
+                Application.Run(new ScreensaverForm(new IntPtr(handleValue)));
+                break;
+
+            case "/s":
                 // Full-screen mode
                 ShowScreensaver();
                 Application.Run();
-            }
-            else
-            {
-                // Undefined argument
-                MessageBox.Show("无效的命令行参数：" + firstArgument, "类MAC专辑封面屏保", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
-            }
+                break;
+
+            default:
+                MessageBox.Show("无效的命令行参数：" + mode, "类MAC专辑封面屏保", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                break;
         }
-        else
+    }
+
+    internal static (string Mode, string? Argument) ParseArguments(string[] args)
+    {
+        if (args.Length == 0)
         {
-            // No arguments - treat like /c
-            Application.Run(new SettingsForm());
-            
-            // For testing purposes, you can uncomment this to run full screen on double click:
-            // ShowScreensaver();
-            // Application.Run();
+            return ("/c", null);
         }
+
+        string rawFirst = args[0].Trim();
+        if (rawFirst.Length == 0)
+        {
+            return ("/c", null);
+        }
+
+        // Handle colon-separated arguments such as /c:1234567 or /P:1234567.
+        if (rawFirst.Length >= 2 && rawFirst[0] == '/')
+        {
+            string mode = rawFirst[..2].ToLowerInvariant();
+            string? argument = null;
+
+            if (rawFirst.Length > 2)
+            {
+                if (rawFirst[2] == ':')
+                {
+                    argument = rawFirst[3..].Trim();
+                }
+                else
+                {
+                    return (rawFirst.ToLowerInvariant(), null);
+                }
+            }
+            else if (args.Length > 1)
+            {
+                argument = args[1].Trim();
+            }
+
+            return (mode, argument);
+        }
+
+        return (rawFirst.ToLowerInvariant(), null);
     }
 
     static void ShowScreensaver()

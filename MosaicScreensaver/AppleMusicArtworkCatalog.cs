@@ -37,11 +37,16 @@ internal static class AppleMusicArtworkCatalog
                 var kind = sqlite3_column_int(statement, 1);
                 var extension = Marshal.PtrToStringUTF8(sqlite3_column_text(statement, 2));
                 if (id is null || extension is null || !Guid.TryParse(id, out _)) continue;
-                if (extension != "jpeg" && extension != "jpg" && extension != "png") continue;
+                var normalizedExt = extension.ToLowerInvariant();
+                if (normalizedExt != "jpeg" && normalizedExt != "jpg" && normalizedExt != "png" && normalizedExt != "webp") continue;
                 var fileName = $"{id}_sk{kind}.{extension}";
                 if (File.Exists(Path.Combine(folder, fileName)))
                     urls.Add("https://applemusic.local/" + Uri.EscapeDataString(fileName));
             }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error("Failed to read Apple Music artwork catalog", ex);
         }
         finally
         {

@@ -1,0 +1,73 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore .\MosaicScreensaver\MosaicScreensaver.csproj -r win-x64
+
+      - name: Publish self-contained win-x64 binary
+        run: |
+          dotnet publish .\MosaicScreensaver\MosaicScreensaver.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            --no-restore `
+            -o .\artifacts\publish
+
+      - name: Package .scr and .zip artifacts
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "dev-${{ github.sha }}".Substring(0, 11) }
+          $outDir = ".\artifacts\release"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $scrName = "LeiMacAlbumScreensaver-$tag-win-x64.scr"
+          $zipName = "LeiMacAlbumScreensaver-$tag-win-x64.zip"
+          $scrPath = Join-Path $outDir $scrName
+          $zipPath = Join-Path $outDir $zipName
+
+          Copy-Item ".\artifacts\publish\LeiMacAlbumScreensaver.exe" $scrPath
+          Compress-Archive -Path $scrPath, ".\README.md", ".\README.en.md", ".\LICENSE" -DestinationPath $zipPath -Force
+
+          $hashes = Get-FileHash -Path $scrPath, $zipPath -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
+          }
+          $hashes | Out-File -FilePath (Join-Path $outDir "SHA256SUMS.txt") -Encoding ascii
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LeiMacAlbumScreensaver-win-x64
+          path: .\artifacts\release\*
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts\release\*.scr
+            artifacts\release\*.zip
+            artifacts\release\SHA256SUMS.txt

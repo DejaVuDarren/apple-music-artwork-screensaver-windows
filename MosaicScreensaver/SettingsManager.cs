@@ -1,356 +1,153 @@
 using Microsoft.Win32;
-using System.Collections.Generic;
 
-namespace MosaicScreensaver
+namespace MosaicScreensaver;
+
+public static class SettingsManager
 {
-    public static class SettingsManager
+    private const string RegistryKeyPath = @"Software\MosaicScreensaver";
+    private const string FlipSpeedValueName = "FlipSpeed";
+    private const string DisplayModeValueName = "DisplayMode";
+    private const string AnimationTypeValueName = "AnimationType";
+    private const string RowCountValueName = "RowCount";
+    private const string RequireSignInValueName = "RequireSignIn";
+    private const string ArtworkSourceValueName = "ArtworkSource";
+    private const string ArtworkFolderValueName = "ArtworkFolder";
+
+    // 0 = Apple Music cache, 1 = selected folder, 2 = both.
+    public static int LoadArtworkSource()
     {
-        private const string RegistryKeyPath = @"Software\MosaicScreensaver";
-        private const string GenresValueName = "SelectedGenres";
-        private const string MovieGenresValueName = "SelectedMovieGenres";
-        private const string FlipSpeedValueName = "FlipSpeed";
-        private const string DisplayModeValueName = "DisplayMode";
-        private const string AnimationTypeValueName = "AnimationType";
-        private const string BookLanguageValueName = "BookLanguage";
-        private const string RowCountValueName = "RowCount";
-        private const string RequireSignInValueName = "RequireSignIn";
-        private const string ArtworkSourceValueName = "ArtworkSource";
-        private const string ArtworkFolderValueName = "ArtworkFolder";
+        return LoadInt(ArtworkSourceValueName, 0, 2, 0);
+    }
 
-        // 0 = Apple Music cache, 1 = selected folder, 2 = both.
-        public static int LoadArtworkSource()
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
-            return int.TryParse(key?.GetValue(ArtworkSourceValueName)?.ToString(), out int value)
-                && value >= 0 && value <= 2 ? value : 0;
-        }
+    public static void SaveArtworkSource(int source)
+    {
+        if (source < 0 || source > 2) throw new ArgumentOutOfRangeException(nameof(source));
+        SaveDWord(ArtworkSourceValueName, source);
+    }
 
-        public static void SaveArtworkSource(int source)
-        {
-            if (source < 0 || source > 2) throw new ArgumentOutOfRangeException(nameof(source));
-            using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
-            key?.SetValue(ArtworkSourceValueName, source, RegistryValueKind.DWord);
-        }
-
-        public static string LoadArtworkFolder()
+    public static string LoadArtworkFolder()
+    {
+        try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
             return key?.GetValue(ArtworkFolderValueName) as string ?? string.Empty;
         }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error("Failed to read ArtworkFolder", ex);
+            return string.Empty;
+        }
+    }
 
-        public static void SaveArtworkFolder(string folder)
+    public static void SaveArtworkFolder(string folder)
+    {
+        try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
             key?.SetValue(ArtworkFolderValueName, folder, RegistryValueKind.String);
         }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error("Failed to save ArtworkFolder", ex);
+        }
+    }
 
-        public static bool LoadRequireSignIn()
+    public static bool LoadRequireSignIn()
+    {
+        try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
             var saved = key?.GetValue(RequireSignInValueName);
             if (saved is not null)
                 return int.TryParse(saved.ToString(), out int value) && value != 0;
-
-            // Existing installs used the Windows preference without an app-specific value.
-            return WindowsScreenSaverSecurity.IsEnabled();
         }
-
-        public static void SaveRequireSignIn(bool enabled)
+        catch (Exception ex)
         {
-            using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
-            key?.SetValue(RequireSignInValueName, enabled ? 1 : 0, RegistryValueKind.DWord);
+            DiagnosticLog.Error("Failed to read RequireSignIn", ex);
         }
 
-        public static int LoadRowCount()
+        // Existing installs used the Windows preference without an app-specific value.
+        return WindowsScreenSaverSecurity.IsEnabled();
+    }
+
+    public static void SaveRequireSignIn(bool enabled)
+    {
+        SaveDWord(RequireSignInValueName, enabled ? 1 : 0);
+    }
+
+    public static int LoadRowCount()
+    {
+        return LoadInt(RowCountValueName, 0, 20, 0);
+    }
+
+    public static void SaveRowCount(int value)
+    {
+        if (value < 0 || value > 20) throw new ArgumentOutOfRangeException(nameof(value));
+        SaveDWord(RowCountValueName, value);
+    }
+
+    public static int LoadDisplayMode()
+    {
+        return LoadInt(DisplayModeValueName, 0, 4, 0);
+    }
+
+    public static void SaveDisplayMode(int mode)
+    {
+        SaveDWord(DisplayModeValueName, mode);
+    }
+
+    public static int LoadFlipSpeed()
+    {
+        return LoadInt(FlipSpeedValueName, 1, 5, 3);
+    }
+
+    public static void SaveFlipSpeed(int speed)
+    {
+        if (speed < 1 || speed > 5) throw new ArgumentOutOfRangeException(nameof(speed));
+        SaveDWord(FlipSpeedValueName, speed);
+    }
+
+    // 0 = 3D Flip, 1 = Flow
+    public static int LoadAnimationType()
+    {
+        return LoadInt(AnimationTypeValueName, 0, 1, 0);
+    }
+
+    public static void SaveAnimationType(int mode)
+    {
+        if (mode < 0 || mode > 1) throw new ArgumentOutOfRangeException(nameof(mode));
+        SaveDWord(AnimationTypeValueName, mode);
+    }
+
+    private static int LoadInt(string valueName, int min, int max, int fallback)
+    {
+        try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath);
-            return int.TryParse(key?.GetValue(RowCountValueName)?.ToString(), out int value)
-                && value >= 0 && value <= 20 ? value : 0;
+            if (int.TryParse(key?.GetValue(valueName)?.ToString(), out int value)
+                && value >= min && value <= max)
+            {
+                return value;
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error($"Failed to read {valueName}", ex);
         }
 
-        public static void SaveRowCount(int value)
+        return fallback;
+    }
+
+    private static void SaveDWord(string valueName, int value)
+    {
+        try
         {
-            if (value < 0 || value > 20) throw new ArgumentOutOfRangeException(nameof(value));
             using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath);
-            key?.SetValue(RowCountValueName, value, RegistryValueKind.DWord);
+            key?.SetValue(valueName, value, RegistryValueKind.DWord);
         }
-
-        // A comprehensive list of music genres
-        public static readonly string[] AllGenres = new string[]
+        catch (Exception ex)
         {
-            "Pop", "Rock", "Jazz", "Classical", "Hip-Hop", "Rap", "Electronic", "Dance",
-            "R&B", "Soul", "Country", "Alternative", "Indie", "Blues", "Reggae", 
-            "K-Pop", "J-Pop", "Latin", "Metal", "Folk", "Punk", "Acoustic",
-            "Soundtrack", "Gospel", "New Age", "World", "Vocal", "Easy Listening"
-        };
-
-        // Default to a diverse mix if nothing is selected
-        public static readonly string[] DefaultGenres = new string[]
-        {
-            "Pop", "Rock", "Jazz", "Hip-Hop", "Classical", "Electronic"
-        };
-
-        // A comprehensive list of movie genres
-        public static readonly string[] AllMovieGenres = new string[]
-        {
-            "Action", "Adventure", "Animation", "Biography", "Chinese", "Comedy", "Crime",
-            "Documentary", "Drama", "Family", "Fantasy", "History", "Horror",
-            "Music", "Musical", "Mystery", "Romance", "Sci-Fi", "Sport",
-            "Superhero", "Thriller", "War", "Western"
-        };
-
-        // Default to a diverse mix of movie genres
-        public static readonly string[] DefaultMovieGenres = new string[]
-        {
-            "Action", "Comedy", "Sci-Fi", "Chinese", "Adventure"
-        };
-
-        public static List<string> LoadGenres()
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        string value = key.GetValue(GenresValueName) as string;
-                        if (!string.IsNullOrEmpty(value))
-                        {
-                            return new List<string>(value.Split(','));
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore registry errors and fallback
-            }
-
-            return new List<string>(DefaultGenres);
-        }
-
-        public static void SaveGenres(List<string> genres)
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        key.SetValue(GenresValueName, string.Join(",", genres));
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore registry errors
-            }
-        }
-
-        public static List<string> LoadMovieGenres()
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        string value = key.GetValue(MovieGenresValueName) as string;
-                        if (!string.IsNullOrEmpty(value))
-                        {
-                            return new List<string>(value.Split(','));
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore registry errors and fallback
-            }
-
-            return new List<string>(DefaultMovieGenres);
-        }
-
-        public static void SaveMovieGenres(List<string> genres)
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        key.SetValue(MovieGenresValueName, string.Join(",", genres));
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore registry errors
-            }
-        }
-
-        public static int LoadDisplayMode()
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        object value = key.GetValue(DisplayModeValueName);
-                        if (value != null && int.TryParse(value.ToString(), out int mode))
-                        {
-                            if (mode >= 0 && mode <= 4)
-                            {
-                                return mode;
-                            }
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore registry errors
-            }
-            return 0; // Default to local Apple Music albums.
-        }
-
-        public static void SaveDisplayMode(int mode)
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        key.SetValue(DisplayModeValueName, mode);
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore registry errors
-            }
-        }
-
-        public static int LoadFlipSpeed()
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        object value = key.GetValue(FlipSpeedValueName);
-                        if (value != null && int.TryParse(value.ToString(), out int speed))
-                        {
-                            if (speed >= 1 && speed <= 5)
-                            {
-                                return speed;
-                            }
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore registry errors
-            }
-            return 3; // Default speed
-        }
-
-        public static void SaveFlipSpeed(int speed)
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        key.SetValue(FlipSpeedValueName, speed);
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore registry errors
-            }
-        }
-
-        public static int LoadAnimationType()
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        object value = key.GetValue(AnimationTypeValueName);
-                        if (value != null && int.TryParse(value.ToString(), out int mode))
-                        {
-                            if (mode >= 0 && mode <= 1)
-                            {
-                                return mode;
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-            return 0; // Default to Flip (0). 1 = Flow
-        }
-
-        public static void SaveAnimationType(int mode)
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        key.SetValue(AnimationTypeValueName, mode);
-                    }
-                }
-            }
-            catch { }
-        }
-
-        public static int LoadBookLanguage()
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        object value = key.GetValue(BookLanguageValueName);
-                        if (value != null && int.TryParse(value.ToString(), out int mode))
-                        {
-                            if (mode >= 0 && mode <= 1)
-                            {
-                                return mode;
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-            return 0; // Default to Chinese Only (0). 1 = Chinese & Western
-        }
-
-        public static void SaveBookLanguage(int mode)
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath))
-                {
-                    if (key != null)
-                    {
-                        key.SetValue(BookLanguageValueName, mode);
-                    }
-                }
-            }
-            catch { }
+            DiagnosticLog.Error($"Failed to save {valueName}", ex);
         }
     }
 }
