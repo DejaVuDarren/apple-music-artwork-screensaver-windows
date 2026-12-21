@@ -2,6 +2,7 @@
 const configuredRows = Number.isInteger(window.rowCount) && window.rowCount >= 1 && window.rowCount <= 20 ? window.rowCount : 0;
 const speedLevel = Number.isInteger(window.flipSpeed) && window.flipSpeed >= 1 && window.flipSpeed <= 5 ? window.flipSpeed : 3;
 const uiLanguage = window.uiLanguage === 1 ? 1 : 0; // 0 = zh-CN, 1 = en-US
+const allowDuplicates = window.allowDuplicates === true;
 
 const MAX_IMAGE_RETRIES = 3;
 
@@ -33,13 +34,21 @@ function clearActiveTimers() {
     flipStartTimeouts = [];
 }
 
-// Prefer artworks not currently displayed on screen; reuse gracefully if pool is smaller than tile count.
+// Prefer artworks not currently displayed on screen when allowDuplicates is false;
+// when true, allow repeats across the screen while avoiding repeating the exact same tile image if possible.
 function getRandomArtwork(previousUrl) {
     if (musicArtworks.length === 0) return '';
 
-    let available = musicArtworks.filter(url => !activeArtworks.has(url));
-    if (available.length === 0) {
-        available = musicArtworks;
+    let available;
+    if (allowDuplicates) {
+        available = (previousUrl && musicArtworks.length > 1)
+            ? musicArtworks.filter(url => url !== previousUrl)
+            : musicArtworks;
+    } else {
+        available = musicArtworks.filter(url => !activeArtworks.has(url));
+        if (available.length === 0) {
+            available = musicArtworks;
+        }
     }
 
     const candidate = available[Math.floor(Math.random() * available.length)];

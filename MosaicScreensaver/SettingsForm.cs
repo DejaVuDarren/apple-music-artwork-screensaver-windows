@@ -16,6 +16,7 @@ public sealed class SettingsForm : Form
 
     private readonly GroupBox rowGroup;
     private readonly ComboBox rows;
+    private readonly CheckBox allowDuplicates;
 
     private readonly GroupBox speedGroup;
     private readonly TrackBar speed;
@@ -49,7 +50,7 @@ public sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.White;
         Padding = new Padding(16);
-        ClientSize = new Size(760, 560);
+        ClientSize = new Size(760, 598);
 
         var root = new TableLayoutPanel
         {
@@ -60,9 +61,9 @@ public sealed class SettingsForm : Form
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 152f));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 126f));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 162f));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 178f));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 134f));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 168f));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         // Row 0: Artwork Source (spans both columns)
@@ -81,7 +82,7 @@ public sealed class SettingsForm : Form
         sourceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         sourceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 148f));
         sourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
-        sourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40f));
+        sourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42f));
         sourceLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         artworkSource = new ComboBox
@@ -114,7 +115,8 @@ public sealed class SettingsForm : Form
         {
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            Margin = new Padding(0, 4, 0, 0)
+            AutoEllipsis = true,
+            Margin = new Padding(0, 6, 0, 2)
         };
         sourceLayout.Controls.Add(sourceHint, 0, 2);
         sourceLayout.SetColumnSpan(sourceHint, 2);
@@ -146,7 +148,7 @@ public sealed class SettingsForm : Form
         animationGroup.Controls.Add(animLayout);
         root.Controls.Add(animationGroup, 0, 1);
 
-        // Row 1 Col 1: Row Count
+        // Row 1 Col 1: Row Count & Duplicate toggle
         rowGroup = new GroupBox
         {
             Dock = DockStyle.Fill,
@@ -157,8 +159,10 @@ public sealed class SettingsForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 1
+            RowCount = 2
         };
+        rowLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+        rowLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
         rows = new ComboBox
         {
             Dock = DockStyle.Fill,
@@ -167,7 +171,13 @@ public sealed class SettingsForm : Form
         };
         rows.Items.Add("");
         for (int i = 1; i <= 20; i++) rows.Items.Add("");
+        allowDuplicates = new CheckBox
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false
+        };
         rowLayout.Controls.Add(rows, 0, 0);
+        rowLayout.Controls.Add(allowDuplicates, 0, 1);
         rowGroup.Controls.Add(rowLayout);
         root.Controls.Add(rowGroup, 1, 1);
 
@@ -184,9 +194,9 @@ public sealed class SettingsForm : Form
             ColumnCount = 3,
             RowCount = 2
         };
-        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35f));
-        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30f));
-        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35f));
+        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24f));
+        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52f));
+        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24f));
         speedLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58f));
         speedLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -321,6 +331,7 @@ public sealed class SettingsForm : Form
         if (SettingsManager.LoadAnimationType() == 1) flow.Checked = true;
         else flip.Checked = true;
         rows.SelectedIndex = SettingsManager.LoadRowCount();
+        allowDuplicates.Checked = SettingsManager.LoadAllowDuplicates();
         speed.Value = SettingsManager.LoadFlipSpeed();
         requireSignIn.Checked = SettingsManager.LoadRequireSignIn();
         artworkFolder.Text = SettingsManager.LoadArtworkFolder();
@@ -361,13 +372,14 @@ public sealed class SettingsForm : Form
         flip.Text = en ? "3D Flip" : "3D 翻转";
         flow.Text = en ? "Flow Left to Right" : "从左向右流动";
 
-        rowGroup.Text = en ? "Rows" : "封面行数";
+        rowGroup.Text = en ? "Display Layout" : "封面布局";
         rows.Items[0] = en ? "Auto" : "自动";
         for (int i = 1; i <= 20; i++)
         {
             rows.Items[i] = en ? $"{i} rows" : $"{i} 行";
         }
         rows.SelectedIndex = prevRows >= 0 ? prevRows : 0;
+        allowDuplicates.Text = en ? "Allow duplicate artwork" : "允许重复显示封面";
 
         speedGroup.Text = en ? "Animation Speed" : "动画速度";
         slowLabel.Text = en ? "Slow" : "慢";
@@ -429,6 +441,7 @@ public sealed class SettingsForm : Form
         SettingsManager.SaveDisplayMode(0);
         SettingsManager.SaveAnimationType(flow.Checked ? 1 : 0);
         SettingsManager.SaveRowCount(rows.SelectedIndex);
+        SettingsManager.SaveAllowDuplicates(allowDuplicates.Checked);
         SettingsManager.SaveFlipSpeed(speed.Value);
         SettingsManager.SaveRequireSignIn(requireSignIn.Checked);
         try

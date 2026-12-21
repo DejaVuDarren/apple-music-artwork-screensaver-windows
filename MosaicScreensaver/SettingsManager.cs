@@ -14,6 +14,17 @@ public static class SettingsManager
     private const string ArtworkSourceValueName = "ArtworkSource";
     private const string ArtworkFolderValueName = "ArtworkFolder";
     private const string LanguageValueName = "Language";
+    private const string AllowDuplicatesValueName = "AllowDuplicates";
+
+    public static bool LoadAllowDuplicates()
+    {
+        return LoadInt(AllowDuplicatesValueName, 0, 1, 0) != 0;
+    }
+
+    public static void SaveAllowDuplicates(bool allow)
+    {
+        SaveDWord(AllowDuplicatesValueName, allow ? 1 : 0);
+    }
 
     // 0 = Simplified Chinese, 1 = English.
     public static int LoadLanguage()

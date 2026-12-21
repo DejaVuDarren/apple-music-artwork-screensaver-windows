@@ -160,13 +160,15 @@ public partial class ScreensaverForm : Form
             int animType = SettingsManager.LoadAnimationType();
             int rowCount = SettingsManager.LoadRowCount();
             int uiLanguage = SettingsManager.LoadLanguage();
+            bool allowDuplicates = SettingsManager.LoadAllowDuplicates();
 
             string initScript =
                 "window.localMusicArtworks = " + JsonSerializer.Serialize(localArtworks) + ";" +
                 $"window.flipSpeed = {speed};" +
                 $"window.animationType = {animType};" +
                 $"window.rowCount = {rowCount};" +
-                $"window.uiLanguage = {uiLanguage};";
+                $"window.uiLanguage = {uiLanguage};" +
+                $"window.allowDuplicates = {(allowDuplicates ? "true" : "false")};";
             await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(initScript);
 
             string webDir = ResolveWebDirectory();
