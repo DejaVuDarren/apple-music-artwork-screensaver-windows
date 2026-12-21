@@ -1,6 +1,7 @@
 ﻿const animationType = typeof window.animationType !== 'undefined' ? window.animationType : 0; // 0 = Flip, 1 = Flow
 const configuredRows = Number.isInteger(window.rowCount) && window.rowCount >= 1 && window.rowCount <= 20 ? window.rowCount : 0;
 const speedLevel = Number.isInteger(window.flipSpeed) && window.flipSpeed >= 1 && window.flipSpeed <= 5 ? window.flipSpeed : 3;
+const uiLanguage = window.uiLanguage === 1 ? 1 : 0; // 0 = zh-CN, 1 = en-US
 
 const MAX_IMAGE_RETRIES = 3;
 
@@ -277,7 +278,9 @@ function init() {
     if (musicArtworks.length === 0) {
         const message = document.createElement('div');
         message.className = 'empty-artworks';
-        message.textContent = '所选来源没有找到专辑封面。请打开屏保设置检查 Apple Music 缓存或图片文件夹。';
+        message.textContent = uiLanguage === 1
+            ? 'No album artwork found in the selected source. Open Screensaver Settings to check your Apple Music cache or image folder.'
+            : '所选来源没有找到专辑封面。请打开屏保设置检查 Apple Music 缓存或图片文件夹。';
         document.body.appendChild(message);
         return;
     }

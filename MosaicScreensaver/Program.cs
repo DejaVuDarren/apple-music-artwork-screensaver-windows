@@ -20,13 +20,21 @@ static class Program
                 // Preview mode
                 if (string.IsNullOrWhiteSpace(secondArgument))
                 {
-                    MessageBox.Show("缺少预览窗口句柄。", "类MAC专辑封面屏保", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                    bool en = SettingsManager.LoadLanguage() == 1;
+                    MessageBox.Show(
+                        en ? "Missing preview window handle." : "缺少预览窗口句柄。",
+                        en ? "Apple Music Artwork Screensaver" : "类MAC专辑封面屏保",
+                        MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
                     return;
                 }
 
                 if (!long.TryParse(secondArgument, out long handleValue) || handleValue <= 0)
                 {
-                    MessageBox.Show("无效的预览窗口句柄：" + secondArgument, "类MAC专辑封面屏保", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                    bool en = SettingsManager.LoadLanguage() == 1;
+                    MessageBox.Show(
+                        (en ? "Invalid preview window handle: " : "无效的预览窗口句柄：") + secondArgument,
+                        en ? "Apple Music Artwork Screensaver" : "类MAC专辑封面屏保",
+                        MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
                     return;
                 }
 
@@ -40,7 +48,13 @@ static class Program
                 break;
 
             default:
-                MessageBox.Show("无效的命令行参数：" + mode, "类MAC专辑封面屏保", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                {
+                    bool en = SettingsManager.LoadLanguage() == 1;
+                    MessageBox.Show(
+                        (en ? "Invalid command-line argument: " : "无效的命令行参数：") + mode,
+                        en ? "Apple Music Artwork Screensaver" : "类MAC专辑封面屏保",
+                        MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                }
                 break;
         }
     }

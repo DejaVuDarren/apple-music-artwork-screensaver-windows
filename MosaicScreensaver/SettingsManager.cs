@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Win32;
 
 namespace MosaicScreensaver;
@@ -12,6 +13,20 @@ public static class SettingsManager
     private const string RequireSignInValueName = "RequireSignIn";
     private const string ArtworkSourceValueName = "ArtworkSource";
     private const string ArtworkFolderValueName = "ArtworkFolder";
+    private const string LanguageValueName = "Language";
+
+    // 0 = Simplified Chinese, 1 = English.
+    public static int LoadLanguage()
+    {
+        int defaultLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+        return LoadInt(LanguageValueName, 0, 1, defaultLang);
+    }
+
+    public static void SaveLanguage(int language)
+    {
+        if (language < 0 || language > 1) throw new ArgumentOutOfRangeException(nameof(language));
+        SaveDWord(LanguageValueName, language);
+    }
 
     // 0 = Apple Music cache, 1 = selected folder, 2 = both.
     public static int LoadArtworkSource()

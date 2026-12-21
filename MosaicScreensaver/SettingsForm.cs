@@ -4,140 +4,320 @@ namespace MosaicScreensaver;
 
 public sealed class SettingsForm : Form
 {
-    private readonly RadioButton flip;
-    private readonly RadioButton flow;
-    private readonly ComboBox rows;
-    private readonly TrackBar speed;
-    private readonly CheckBox requireSignIn;
+    private readonly GroupBox sourceGroup;
     private readonly ComboBox artworkSource;
     private readonly TextBox artworkFolder;
     private readonly Button browseFolder;
+    private readonly Label sourceHint;
+
+    private readonly GroupBox animationGroup;
+    private readonly RadioButton flip;
+    private readonly RadioButton flow;
+
+    private readonly GroupBox rowGroup;
+    private readonly ComboBox rows;
+
+    private readonly GroupBox speedGroup;
+    private readonly TrackBar speed;
+    private readonly Label slowLabel;
+    private readonly Label fastLabel;
+    private readonly Label speedValueLabel;
+
+    private readonly GroupBox securityGroup;
+    private readonly CheckBox requireSignIn;
+    private readonly Label securityHint;
+
+    private readonly Label languageLabel;
+    private readonly ComboBox languageSelector;
+    private readonly Button saveButton;
+    private readonly Button cancelButton;
+
+    private readonly string versionLabel;
+    private bool initializing;
 
     public SettingsForm()
     {
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        var versionLabel = version is null ? "1.0.0" : $"{version.Major}.{version.Minor}.{version.Build}";
+        versionLabel = version is null ? "1.0.0" : $"{version.Major}.{version.Minor}.{version.Build}";
 
-        Text = $"类MAC专辑封面屏保 · 设置 · v{versionLabel}";
-        ClientSize = new Size(760, 610);
-        Font = new Font("Microsoft YaHei UI", 9);
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Microsoft YaHei UI", 9.5f);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.White;
+        Padding = new Padding(16);
+        ClientSize = new Size(760, 560);
 
-        var sourceGroup = new GroupBox
+        var root = new TableLayoutPanel
         {
-            Text = "专辑封面来源", Location = new Point(20, 15), Size = new Size(700, 156)
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 4,
+            BackColor = Color.White
         };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 152f));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 126f));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 162f));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+        // Row 0: Artwork Source (spans both columns)
+        sourceGroup = new GroupBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 10),
+            Padding = new Padding(14, 10, 14, 10)
+        };
+        var sourceLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 3
+        };
+        sourceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        sourceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 148f));
+        sourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
+        sourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40f));
+        sourceLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
         artworkSource = new ComboBox
         {
-            Location = new Point(18, 30), Size = new Size(310, 30),
-            DropDownStyle = ComboBoxStyle.DropDownList
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Margin = new Padding(0, 4, 8, 4)
         };
-        artworkSource.Items.AddRange(new object[]
-        {
-            "Apple Music 本地缓存", "自选图片文件夹", "Apple Music 与图片文件夹混合"
-        });
+        artworkSource.Items.AddRange(new object[] { "", "", "" });
         artworkSource.SelectedIndexChanged += (_, _) => UpdateFolderControlsState();
+        sourceLayout.Controls.Add(artworkSource, 0, 0);
+        sourceLayout.SetColumnSpan(artworkSource, 2);
+
         artworkFolder = new TextBox
         {
-            Location = new Point(18, 76), Size = new Size(530, 28), ReadOnly = true
+            Dock = DockStyle.Fill,
+            ReadOnly = true,
+            Margin = new Padding(0, 6, 8, 4)
         };
         browseFolder = new Button
         {
-            Text = "选择文件夹…", Location = new Point(558, 74), Size = new Size(124, 31)
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 4, 0, 4)
         };
         browseFolder.Click += (_, _) => ChooseFolder();
-        sourceGroup.Controls.AddRange(new Control[]
-        {
-            artworkSource, artworkFolder, browseFolder,
-            new Label
-            {
-                Text = "每次启动时重新读取所选来源；图片文件夹包含子文件夹。",
-                Location = new Point(18, 116), Size = new Size(650, 24)
-            }
-        });
-        Controls.Add(sourceGroup);
+        sourceLayout.Controls.Add(artworkFolder, 0, 1);
+        sourceLayout.Controls.Add(browseFolder, 1, 1);
 
-        var animation = new GroupBox
+        sourceHint = new Label
         {
-            Text = "动画效果", Location = new Point(20, 185), Size = new Size(340, 125)
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Margin = new Padding(0, 4, 0, 0)
         };
-        flip = new RadioButton
-        {
-            Text = "3D 翻转", Location = new Point(18, 30), Size = new Size(220, 30)
-        };
-        flow = new RadioButton
-        {
-            Text = "从左向右流动", Location = new Point(18, 73), Size = new Size(220, 30)
-        };
-        animation.Controls.AddRange(new Control[] { flip, flow });
-        Controls.Add(animation);
+        sourceLayout.Controls.Add(sourceHint, 0, 2);
+        sourceLayout.SetColumnSpan(sourceHint, 2);
 
-        var rowGroup = new GroupBox
+        sourceGroup.Controls.Add(sourceLayout);
+        root.Controls.Add(sourceGroup, 0, 0);
+        root.SetColumnSpan(sourceGroup, 2);
+
+        // Row 1 Col 0: Animation Effect
+        animationGroup = new GroupBox
         {
-            Text = "封面行数", Location = new Point(380, 185), Size = new Size(340, 125)
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 8, 10),
+            Padding = new Padding(14, 10, 14, 10)
+        };
+        var animLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2
+        };
+        animLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+        animLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+
+        flip = new RadioButton { Dock = DockStyle.Fill, AutoSize = false };
+        flow = new RadioButton { Dock = DockStyle.Fill, AutoSize = false };
+        animLayout.Controls.Add(flip, 0, 0);
+        animLayout.Controls.Add(flow, 0, 1);
+        animationGroup.Controls.Add(animLayout);
+        root.Controls.Add(animationGroup, 0, 1);
+
+        // Row 1 Col 1: Row Count
+        rowGroup = new GroupBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(8, 0, 0, 10),
+            Padding = new Padding(14, 10, 14, 10)
+        };
+        var rowLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 1
         };
         rows = new ComboBox
         {
-            Location = new Point(18, 43), Size = new Size(300, 30),
+            Dock = DockStyle.Fill,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right,
             DropDownStyle = ComboBoxStyle.DropDownList
         };
-        rows.Items.Add("自动");
-        for (int i = 1; i <= 20; i++) rows.Items.Add($"{i} 行");
-        rowGroup.Controls.Add(rows);
-        Controls.Add(rowGroup);
+        rows.Items.Add("");
+        for (int i = 1; i <= 20; i++) rows.Items.Add("");
+        rowLayout.Controls.Add(rows, 0, 0);
+        rowGroup.Controls.Add(rowLayout);
+        root.Controls.Add(rowGroup, 1, 1);
 
-        var speedGroup = new GroupBox
+        // Row 2 Col 0: Animation Speed (separate non-overlapping labels to prevent DPI clipping)
+        speedGroup = new GroupBox
         {
-            Text = "动画速度", Location = new Point(20, 332), Size = new Size(340, 160)
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 8, 10),
+            Padding = new Padding(14, 10, 14, 10)
         };
+        var speedLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 2
+        };
+        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35f));
+        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30f));
+        speedLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35f));
+        speedLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58f));
+        speedLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
         speed = new TrackBar
         {
-            Location = new Point(18, 38), Size = new Size(300, 45),
-            Minimum = 1, Maximum = 5, TickFrequency = 1
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            Minimum = 1,
+            Maximum = 5,
+            TickFrequency = 1,
+            Height = 48,
+            Margin = new Padding(0, 6, 0, 2)
         };
-        speedGroup.Controls.Add(speed);
-        speedGroup.Controls.Add(new Label
-        {
-            Text = "慢                                                 快", Location = new Point(24, 95),
-            Size = new Size(290, 24)
-        });
-        Controls.Add(speedGroup);
+        speed.ValueChanged += (_, _) => UpdateSpeedValueLabel();
+        speedLayout.Controls.Add(speed, 0, 0);
+        speedLayout.SetColumnSpan(speed, 3);
 
-        var security = new GroupBox
+        slowLabel = new Label
         {
-            Text = "退出屏保时的登录验证", Location = new Point(380, 332), Size = new Size(340, 160)
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopLeft,
+            Padding = new Padding(4, 6, 0, 0)
         };
+        speedValueLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopCenter,
+            Padding = new Padding(0, 6, 0, 0),
+            ForeColor = Color.DimGray
+        };
+        fastLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopRight,
+            Padding = new Padding(0, 6, 4, 0)
+        };
+        speedLayout.Controls.Add(slowLabel, 0, 1);
+        speedLayout.Controls.Add(speedValueLabel, 1, 1);
+        speedLayout.Controls.Add(fastLabel, 2, 1);
+        speedGroup.Controls.Add(speedLayout);
+        root.Controls.Add(speedGroup, 0, 2);
+
+        // Row 2 Col 1: Sign-in Security
+        securityGroup = new GroupBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(8, 0, 0, 10),
+            Padding = new Padding(14, 10, 14, 10)
+        };
+        var securityLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2
+        };
+        securityLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+        securityLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
         requireSignIn = new CheckBox
         {
-            Text = "要求使用 Windows 账户登录", Location = new Point(18, 32),
-            Size = new Size(300, 30)
+            Dock = DockStyle.Fill,
+            AutoSize = false
         };
-        security.Controls.Add(requireSignIn);
-        security.Controls.Add(new Label
+        securityHint = new Label
         {
-            Text = "退出屏保时锁定 Windows，并同步系统的屏保登录选项。",
-            Location = new Point(18, 70), Size = new Size(300, 65)
-        });
-        Controls.Add(security);
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopLeft,
+            Padding = new Padding(2, 6, 0, 0),
+            ForeColor = Color.DimGray
+        };
+        securityLayout.Controls.Add(requireSignIn, 0, 0);
+        securityLayout.Controls.Add(securityHint, 0, 1);
+        securityGroup.Controls.Add(securityLayout);
+        root.Controls.Add(securityGroup, 1, 2);
 
-        var save = new Button
+        // Row 3: Bottom bar (Language selector on left, Save/Cancel on right)
+        var bottomBar = new TableLayoutPanel
         {
-            Text = "保存", Location = new Point(544, 545), Size = new Size(86, 35)
+            Dock = DockStyle.Fill,
+            ColumnCount = 4,
+            RowCount = 1,
+            Padding = new Padding(0, 8, 0, 0)
         };
-        save.Click += (_, _) => SaveSettings();
-        var cancel = new Button
-        {
-            Text = "取消", Location = new Point(644, 545), Size = new Size(86, 35)
-        };
-        cancel.Click += (_, _) => Close();
-        Controls.AddRange(new Control[] { save, cancel });
-        AcceptButton = save;
-        CancelButton = cancel;
+        bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140f));
+        bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210f));
 
+        languageLabel = new Label
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        languageSelector = new ComboBox
+        {
+            Anchor = AnchorStyles.Left | AnchorStyles.Right,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        languageSelector.Items.AddRange(new object[] { "简体中文", "English" });
+        languageSelector.SelectedIndexChanged += (_, _) =>
+        {
+            if (!initializing) ApplyLanguage(languageSelector.SelectedIndex);
+        };
+
+        var buttonPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, 6, 0, 0)
+        };
+        cancelButton = new Button { Size = new Size(92, 34), Margin = new Padding(8, 0, 0, 0) };
+        cancelButton.Click += (_, _) => Close();
+        saveButton = new Button { Size = new Size(92, 34), Margin = new Padding(0, 0, 0, 0) };
+        saveButton.Click += (_, _) => SaveSettings();
+        buttonPanel.Controls.Add(cancelButton);
+        buttonPanel.Controls.Add(saveButton);
+
+        bottomBar.Controls.Add(languageLabel, 0, 0);
+        bottomBar.Controls.Add(languageSelector, 1, 0);
+        bottomBar.Controls.Add(buttonPanel, 3, 0);
+        root.Controls.Add(bottomBar, 0, 3);
+        root.SetColumnSpan(bottomBar, 2);
+
+        Controls.Add(root);
+        AcceptButton = saveButton;
+        CancelButton = cancelButton;
+
+        initializing = true;
         if (SettingsManager.LoadAnimationType() == 1) flow.Checked = true;
         else flip.Checked = true;
         rows.SelectedIndex = SettingsManager.LoadRowCount();
@@ -145,7 +325,70 @@ public sealed class SettingsForm : Form
         requireSignIn.Checked = SettingsManager.LoadRequireSignIn();
         artworkFolder.Text = SettingsManager.LoadArtworkFolder();
         artworkSource.SelectedIndex = SettingsManager.LoadArtworkSource();
+        int lang = SettingsManager.LoadLanguage();
+        languageSelector.SelectedIndex = lang;
+        initializing = false;
+
+        ApplyLanguage(lang);
         UpdateFolderControlsState();
+        UpdateSpeedValueLabel();
+    }
+
+    private bool IsEnglish => languageSelector.SelectedIndex == 1;
+
+    private void ApplyLanguage(int lang)
+    {
+        bool en = lang == 1;
+        int prevSource = artworkSource.SelectedIndex;
+        int prevRows = rows.SelectedIndex;
+
+        Text = en
+            ? $"Apple Music Artwork Screensaver · Settings · v{versionLabel}"
+            : $"类MAC专辑封面屏保 · 设置 · v{versionLabel}";
+
+        sourceGroup.Text = en ? "Artwork Source" : "专辑封面来源";
+        artworkSource.Items[0] = en ? "Apple Music local cache" : "Apple Music 本地缓存";
+        artworkSource.Items[1] = en ? "Custom image folder" : "自选图片文件夹";
+        artworkSource.Items[2] = en ? "Apple Music + image folder" : "Apple Music 与图片文件夹混合";
+        artworkSource.SelectedIndex = prevSource >= 0 ? prevSource : 0;
+
+        browseFolder.Text = en ? "Browse…" : "选择文件夹…";
+        sourceHint.Text = en
+            ? "Rescans the selected source on each launch; subfolders are included."
+            : "每次启动时重新读取所选来源；图片文件夹包含子文件夹。";
+
+        animationGroup.Text = en ? "Animation" : "动画效果";
+        flip.Text = en ? "3D Flip" : "3D 翻转";
+        flow.Text = en ? "Flow Left to Right" : "从左向右流动";
+
+        rowGroup.Text = en ? "Rows" : "封面行数";
+        rows.Items[0] = en ? "Auto" : "自动";
+        for (int i = 1; i <= 20; i++)
+        {
+            rows.Items[i] = en ? $"{i} rows" : $"{i} 行";
+        }
+        rows.SelectedIndex = prevRows >= 0 ? prevRows : 0;
+
+        speedGroup.Text = en ? "Animation Speed" : "动画速度";
+        slowLabel.Text = en ? "Slow" : "慢";
+        fastLabel.Text = en ? "Fast" : "快";
+
+        securityGroup.Text = en ? "Sign-in on Exit" : "退出屏保时的登录验证";
+        requireSignIn.Text = en ? "Require Windows sign-in" : "要求使用 Windows 账户登录";
+        securityHint.Text = en
+            ? "Locks Windows when exiting full-screen mode and syncs the system screensaver setting."
+            : "退出屏保时锁定 Windows，并同步系统的屏保登录选项。";
+
+        languageLabel.Text = en ? "Language:" : "界面语言：";
+        saveButton.Text = en ? "Save" : "保存";
+        cancelButton.Text = en ? "Cancel" : "取消";
+
+        UpdateSpeedValueLabel();
+    }
+
+    private void UpdateSpeedValueLabel()
+    {
+        speedValueLabel.Text = IsEnglish ? $"Level {speed.Value} / 5" : $"档位 {speed.Value} / 5";
     }
 
     private void UpdateFolderControlsState()
@@ -159,7 +402,9 @@ public sealed class SettingsForm : Form
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "选择存放专辑封面图片的文件夹",
+            Description = IsEnglish
+                ? "Select a folder containing album artwork images"
+                : "选择存放专辑封面图片的文件夹",
             UseDescriptionForTitle = true,
             SelectedPath = Directory.Exists(artworkFolder.Text) ? artworkFolder.Text : string.Empty
         };
@@ -171,11 +416,14 @@ public sealed class SettingsForm : Form
     {
         if (artworkSource.SelectedIndex != 0 && !Directory.Exists(artworkFolder.Text))
         {
-            MessageBox.Show("请先选择有效的图片文件夹。", "专辑封面来源",
+            MessageBox.Show(
+                IsEnglish ? "Please select a valid image folder first." : "请先选择有效的图片文件夹。",
+                IsEnglish ? "Artwork Source" : "专辑封面来源",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
+        SettingsManager.SaveLanguage(languageSelector.SelectedIndex);
         SettingsManager.SaveArtworkFolder(artworkFolder.Text);
         SettingsManager.SaveArtworkSource(artworkSource.SelectedIndex);
         SettingsManager.SaveDisplayMode(0);
@@ -191,8 +439,11 @@ public sealed class SettingsForm : Form
         {
             DiagnosticLog.Error("Failed to sync Windows screensaver security setting", ex);
             MessageBox.Show(
-                "本屏保的退出锁定选项已保存，但 Windows 系统选项未能同步。\n" + ex.Message,
-                "屏保登录验证", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                IsEnglish
+                    ? "The app's exit-lock setting was saved, but Windows could not be updated.\n" + ex.Message
+                    : "本屏保的退出锁定选项已保存，但 Windows 系统选项未能同步。\n" + ex.Message,
+                IsEnglish ? "Sign-in on Exit" : "屏保登录验证",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         Close();
     }

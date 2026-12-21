@@ -159,12 +159,14 @@ public partial class ScreensaverForm : Form
             int speed = SettingsManager.LoadFlipSpeed();
             int animType = SettingsManager.LoadAnimationType();
             int rowCount = SettingsManager.LoadRowCount();
+            int uiLanguage = SettingsManager.LoadLanguage();
 
             string initScript =
                 "window.localMusicArtworks = " + JsonSerializer.Serialize(localArtworks) + ";" +
                 $"window.flipSpeed = {speed};" +
                 $"window.animationType = {animType};" +
-                $"window.rowCount = {rowCount};";
+                $"window.rowCount = {rowCount};" +
+                $"window.uiLanguage = {uiLanguage};";
             await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(initScript);
 
             string webDir = ResolveWebDirectory();
@@ -199,9 +201,12 @@ public partial class ScreensaverForm : Form
         catch (Exception ex)
         {
             DiagnosticLog.Error("WebView2 initialization failed", ex);
+            bool en = SettingsManager.LoadLanguage() == 1;
             var errorLabel = new Label
             {
-                Text = "WebView2 初始化失败：" + ex.Message + "\n请确认已安装 Microsoft Edge WebView2 Runtime。",
+                Text = en
+                    ? "WebView2 initialization failed: " + ex.Message + "\nPlease ensure Microsoft Edge WebView2 Runtime is installed."
+                    : "WebView2 初始化失败：" + ex.Message + "\n请确认已安装 Microsoft Edge WebView2 Runtime。",
                 ForeColor = Color.White,
                 BackColor = Color.Black,
                 AutoSize = true,
@@ -307,8 +312,12 @@ public partial class ScreensaverForm : Form
         if (SettingsManager.LoadRequireSignIn()
             && !WindowsScreenSaverSecurity.LockWorkStationOnExit())
         {
-            MessageBox.Show("无法锁定 Windows。请使用 Win+L 手动锁定后再检查系统设置。",
-                "屏保登录验证", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            bool en = SettingsManager.LoadLanguage() == 1;
+            MessageBox.Show(
+                en ? "Unable to lock Windows. Please press Win+L manually and check system settings."
+                   : "无法锁定 Windows。请使用 Win+L 手动锁定后再检查系统设置。",
+                en ? "Sign-in on Exit" : "屏保登录验证",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
             Interlocked.Exchange(ref exitRequested, 0);
             return;
         }
@@ -319,8 +328,7 @@ public partial class ScreensaverForm : Form
     private void InitializeComponent()
     {
         this.SuspendLayout();
-        this.AutoScaleDimensions = new SizeF(7F, 15F);
-        this.AutoScaleMode = AutoScaleMode.Font;
+        this.AutoScaleMode = AutoScaleMode.None;
         this.ClientSize = new Size(800, 450);
         this.Name = "ScreensaverForm";
         this.Text = "类MAC专辑封面屏保";
