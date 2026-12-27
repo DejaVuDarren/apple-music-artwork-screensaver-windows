@@ -4,10 +4,10 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>AlbumWall</AssemblyName>
     <Product>AlbumWall</Product>
-    <Version>1.1.0</Version>
-    <FileVersion>1.1.0.0</FileVersion>
+    <Version>1.1.1</Version>
+    <FileVersion>1.1.1.0</FileVersion>
     <Authors>DejaVuDarren; forestslin and contributors</Authors>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
