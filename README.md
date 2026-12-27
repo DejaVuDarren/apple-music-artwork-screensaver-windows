@@ -2,7 +2,7 @@
 
 **简体中文 | [English](README.en.md)**
 
-**当前版本：v1.1.0 · Windows x64 · MIT License**
+**当前版本：v1.1.1 · Windows x64 · MIT License**
 
 在 Windows 上将 Apple Music 本地缓存封面或自选图片文件夹展示为动态专辑墙屏保。零后台常驻，纯本地读取，无联网上传。
 
@@ -18,16 +18,16 @@
 
 ## 安装与使用
 
-1. 前往 [Releases 最新版](https://github.com/DejaVuDarren/apple-music-artwork-screensaver-windows/releases/latest) 下载 `AlbumWall-v1.1.0-win-x64.zip`（内含 `AlbumWall.scr`），或直接下载 `.scr`。
+1. 前往 [Releases 最新版](https://github.com/DejaVuDarren/apple-music-artwork-screensaver-windows/releases/latest) 下载 `AlbumWall-v1.1.1-win-x64.zip`（内含 `AlbumWall.scr`），或直接下载 `.scr`。
 2. 解压后将 `AlbumWall.scr` 放到固定目录（如 `C:\Screensavers`），安装后请勿移动。
 3. 右键 `AlbumWall.scr` → **安装**（Win11 若未显示，先点 **显示更多选项**）。
 4. 在 Windows **屏幕保护程序设置** 中选择 **`AlbumWall`**，点击 **设置** 即可配置来源、动画、行数、重复策略、语言与登录锁定。
 
-> 系统要求：Windows x64 与 Microsoft Edge WebView2 Runtime。发行程序未经代码签名。
+> 系统要求：支持 .NET 10 的 [Windows x64 版本](https://learn.microsoft.com/zh-cn/dotnet/core/install/windows#supported-versions) 与 Microsoft Edge WebView2 Runtime。程序自带 .NET 10 运行时，无须另行安装 .NET。发行程序未经代码签名。
 
 ## 从源码构建
 
-需要 Windows、**.NET 8 SDK** 与 WebView2 Runtime：
+需要 Windows、**.NET 10 SDK** 与 WebView2 Runtime：
 
 ```powershell
 dotnet publish .\MosaicScreensaver\MosaicScreensaver.csproj -c Release -r win-x64 --self-contained true -o .\publish
