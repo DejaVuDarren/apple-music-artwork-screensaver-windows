@@ -19,10 +19,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8 SDK
+      - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Restore dependencies
         run: dotnet restore .\MosaicScreensaver\MosaicScreensaver.csproj -r win-x64
@@ -60,6 +60,31 @@ jobs:
           Get-ChildItem $outDir | ForEach-Object {
             "{0}: {1:N2} MB ({2} bytes)" -f $_.Name, ($_.Length / 1MB), $_.Length
           }
+
+      - name: Verify release package
+        shell: pwsh
+        run: |
+          $outDir = ".\artifacts\release"
+          $scr = Get-ChildItem $outDir -Filter "*.scr" | Select-Object -First 1
+          $zip = Get-ChildItem $outDir -Filter "*.zip" | Select-Object -First 1
+          if (!$scr -or !$zip) { throw "Release artifacts are missing" }
+          $extractDir = ".\artifacts\verify"
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $extractDir -Force
+          foreach ($file in @("AlbumWall.scr", "README.md", "README.en.md", "LICENSE")) {
+            if (!(Test-Path (Join-Path $extractDir $file) -PathType Leaf)) { throw "Missing ZIP entry: $file" }
+          }
+          $scrHash = (Get-FileHash -LiteralPath $scr.FullName -Algorithm SHA256).Hash
+          $zipScrHash = (Get-FileHash -LiteralPath (Join-Path $extractDir "AlbumWall.scr") -Algorithm SHA256).Hash
+          if ($scrHash -ne $zipScrHash) { throw "Standalone SCR differs from ZIP SCR" }
+          $manifest = Get-Content (Join-Path $outDir "SHA256SUMS.txt")
+          foreach ($file in @($scr, $zip)) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($manifest -notcontains "$hash  $($file.Name)") { throw "SHA256 mismatch: $($file.Name)" }
+          }
+          [xml]$project = Get-Content ".\MosaicScreensaver\MosaicScreensaver.csproj"
+          $expectedVersion = [string]$project.Project.PropertyGroup.FileVersion
+          if ($scr.VersionInfo.FileVersion -ne $expectedVersion) { throw "Unexpected file version: $($scr.VersionInfo.FileVersion)" }
+          Write-Host "Release package and SHA256 manifest verified."
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
