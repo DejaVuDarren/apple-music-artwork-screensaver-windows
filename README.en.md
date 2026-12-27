@@ -2,7 +2,7 @@
 
 **简体中文: [README.md](README.md) | English**
 
-**Current version: v1.1.0 · Windows x64 · MIT License**
+**Current version: v1.1.1 · Windows x64 · MIT License**
 
 A lightweight Windows screensaver that displays locally cached Apple Music album artwork or a custom image folder as an animated album wall. Zero background daemons, read-only local access, no uploads.
 
@@ -18,16 +18,16 @@ A lightweight Windows screensaver that displays locally cached Apple Music album
 
 ## Install
 
-1. Download `AlbumWall-v1.1.0-win-x64.zip` (contains `AlbumWall.scr`) or the `.scr` file from the [latest release](https://github.com/DejaVuDarren/apple-music-artwork-screensaver-windows/releases/latest).
+1. Download `AlbumWall-v1.1.1-win-x64.zip` (contains `AlbumWall.scr`) or the `.scr` file from the [latest release](https://github.com/DejaVuDarren/apple-music-artwork-screensaver-windows/releases/latest).
 2. Extract `AlbumWall.scr` to a permanent folder (e.g., `C:\Screensavers`). Do not move it after installing.
 3. Right-click `AlbumWall.scr` → **Install** (on Windows 11, click **Show more options** first if needed).
 4. Select **`AlbumWall`** in **Screen Saver Settings** and click **Settings** to configure your source, animation, layout, language, and sign-in lock.
 
-> Requires Windows x64 and Microsoft Edge WebView2 Runtime. Prebuilt binaries are unsigned.
+> Requires a [.NET 10-supported version of Windows x64](https://learn.microsoft.com/en-us/dotnet/core/install/windows#supported-versions) and Microsoft Edge WebView2 Runtime. The .NET 10 runtime is bundled; no separate .NET installation is needed. Prebuilt binaries are unsigned.
 
 ## Build from Source
 
-Requires Windows, **.NET 8 SDK**, and WebView2 Runtime:
+Requires Windows, **.NET 10 SDK**, and WebView2 Runtime:
 
 ```powershell
 dotnet publish .\MosaicScreensaver\MosaicScreensaver.csproj -c Release -r win-x64 --self-contained true -o .\publish
